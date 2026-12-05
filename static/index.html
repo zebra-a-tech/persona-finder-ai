@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10152d">
+  <title>Persona Finder AI | Professional Research</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-icon">P</span>
+        <span>PERSONA<span class="brand-accent">FINDER</span><small>INTELLIGENCE PLATFORM</small></span>
+      </a>
+
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <button class="nav-link active" data-page="dashboard">▦ <span>Dashboard</span></button>
+        <button class="nav-link" data-page="research">⌕ <span>New Research</span></button>
+        <button class="nav-link" data-page="history">◷ <span>Research History</span></button>
+        <button class="nav-link" data-page="settings">⚙ <span>Settings</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="status-card">
+          <span class="status-dot"></span>
+          <div><strong>System status</strong><small id="system-status">Checking connection...</small></div>
+        </div>
+        <small class="sidebar-footer">PERSONA FINDER AI · PHASE 1 & 2</small>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button id="menu-toggle" class="icon-button" aria-label="Toggle menu">☰</button>
+        <div><span class="eyebrow">RESEARCH WORKSPACE</span><strong id="page-heading">Dashboard</strong></div>
+        <button id="theme-toggle" class="icon-button" aria-label="Toggle theme">☼</button>
+      </header>
+
+      <section class="page active" id="dashboard">
+        <div class="welcome">
+          <div>
+            <span class="eyebrow">INTELLIGENCE OVERVIEW</span>
+            <h1>Research with <span>purpose.</span></h1>
+            <p>Discover publicly available professional information through responsible, consent-based research.</p>
+          </div>
+          <button class="primary-button" data-goto="research">＋ Start research</button>
+        </div>
+
+        <div class="stat-grid">
+          <article class="stat-card">
+            <span>Research records</span>
+            <strong id="total-records">—</strong>
+            <small>Saved research sessions</small>
+          </article>
+          <article class="stat-card">
+            <span>Search providers</span>
+            <strong id="provider-count">—</strong>
+            <small>Configured search services</small>
+          </article>
+          <article class="stat-card">
+            <span>Platform status</span>
+            <strong class="status-text" id="health-value">Checking</strong>
+            <small>Backend connectivity</small>
+          </article>
+        </div>
+
+        <div class="section-heading">
+          <div><span class="eyebrow">QUICK ACCESS</span><h2>Research workspace</h2></div>
+        </div>
+        <div class="action-card">
+          <div class="action-icon">⌕</div>
+          <div><h3>Professional research</h3><p>Research professional biographies, organisations and publications using deliberately public sources.</p></div>
+          <button class="secondary-button" data-goto="research">Open workspace →</button>
+        </div>
+
+        <div class="section-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Recent research</h2></div><button class="text-button" data-goto="history">View all →</button></div>
+        <div id="recent-list" class="record-list"><p class="muted">Loading research history...</p></div>
+      </section>
+
+      <section class="page" id="research">
+        <div class="page-intro"><span class="eyebrow">NEW INVESTIGATION</span><h1>Professional research</h1><p>Search deliberately public professional and organisational sources.</p></div>
+        <form id="search-form" class="panel">
+          <label for="full-name">Professional name</label>
+          <input id="full-name" name="full_name" minlength="3" maxlength="120" placeholder="Enter full professional name" required>
+
+          <label for="organization">Organisation or professional context</label>
+          <input id="organization" name="organization" minlength="2" maxlength="120" placeholder="Company, institution or organisation" required>
+
+          <label for="purpose">Research purpose</label>
+          <textarea id="purpose" name="purpose" minlength="10" maxlength="400" rows="3" placeholder="Explain your legitimate professional research purpose" required></textarea>
+
+          <div class="field-label">Research categories</div>
+          <div class="category-grid">
+            <label class="check-card"><input type="checkbox" name="categories" value="professional" checked><span>Professional profiles</span></label>
+            <label class="check-card"><input type="checkbox" name="categories" value="organization" checked><span>Organisations</span></label>
+            <label class="check-card"><input type="checkbox" name="categories" value="publications" checked><span>Publications</span></label>
+          </div>
+
+          <label class="consent-box"><input type="checkbox" id="consent" required><span>I confirm that I am authorised to conduct this professional research and will use public information responsibly.</span></label>
+
+          <p class="notice">This platform does not identify faces, discover private contact details, scrape login-protected services or establish identity from name similarity. Results are research leads, not verified identities.</p>
+
+          <button class="primary-button submit-button" type="submit" id="search-button">⌕ Run professional research</button>
+          <p id="search-message" class="message" role="status"></p>
+        </form>
+        <div id="results-section" class="results-section" hidden>
+          <div class="section-heading"><div><span class="eyebrow">SOURCE DISCOVERY</span><h2>Research results</h2></div></div>
+          <div id="results-list" class="record-list"></div>
+        </div>
+      </section>
+
+      <section class="page" id="history">
+        <div class="page-intro"><span class="eyebrow">RESEARCH ARCHIVE</span><h1>Research history</h1><p>Review and manage your saved research records.</p></div>
+        <div class="panel">
+          <div class="section-heading"><h2>Previous sessions</h2><button id="clear-history" class="text-button danger-text">Clear history</button></div>
+          <div id="history-list" class="record-list">Loading...</div>
+        </div>
+      </section>
+
+      <section class="page" id="settings">
+        <div class="page-intro"><span class="eyebrow">PLATFORM CONFIGURATION</span><h1>Settings</h1><p>Review application status and search provider configuration.</p></div>
+        <div class="panel">
+          <h2>Backend connection</h2>
+          <p id="settings-health" class="muted">Checking backend...</p>
+          <div class="divider"></div>
+          <h2>Search providers</h2>
+          <div class="provider-row"><span>Brave Search</span><strong id="brave-status">Checking...</strong></div>
+          <div class="provider-row"><span>Google Programmable Search</span><strong id="google-status">Checking...</strong></div>
+          <p class="notice">Provider credentials must be configured on the server in the environment file. Never enter API keys into this website.</p>
+        </div>
+        <div class="panel">
+          <h2>Responsible research</h2>
+          <p class="muted">Persona Finder AI is designed for consent-based professional research using intentionally public information. It does not perform facial recognition or private personal-data discovery.</p>
+        </div>
+      </section>
+
+      <footer>PERSONA FINDER AI <span>·</span> Responsible research from public sources</footer>
+    </main>
+  </div>
+</body>
+  </html>
+  
