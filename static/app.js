@@ -6,14 +6,17 @@ const $$ = (selector) => document.querySelectorAll(selector);
 
 const state = {
   currentPage: "dashboard",
-  health: null
+  health: null,
+  selectedImage: null
 };
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...(options.headers || {})
     }
   });
@@ -49,6 +52,17 @@ function makeElement(tag, className, text) {
 function showMessage(message, type = "") {
   const element = $("#search-message");
 
+  if (!element) return;
+
+  element.textContent = message;
+  element.className = `message ${type}`;
+}
+
+function showImageMessage(message, type = "") {
+  const element = $("#image-message");
+
+  if (!element) return;
+
   element.textContent = message;
   element.className = `message ${type}`;
 }
@@ -75,12 +89,15 @@ function navigate(page) {
     dashboard: "Dashboard",
     research: "New Research",
     history: "Research History",
-    settings: "Settings"
+    settings: "Settings",
+    "image-intelligence": "Image Intelligence"
   };
 
-  $("#page-heading").textContent = headings[page] || page;
+  const heading = $("#page-heading");
+  if (heading) heading.textContent = headings[page] || page;
 
-  $("#sidebar").classList.remove("open");
+  const sidebar = $("#sidebar");
+  if (sidebar) sidebar.classList.remove("open");
 
   if (page === "history") loadHistory();
   if (page === "dashboard") loadDashboard();
@@ -360,6 +377,210 @@ async function submitResearch(event) {
   }
 }
 
+/* IMAGE INTELLIGENCE */
+
+function initialiseImageIntelligence() {
+  const fileInput = $("#image-file");
+  const form = $("#image-form");
+
+  if (!fileInput || !form) return;
+
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+
+    state.selectedImage = null;
+
+    if (!file) {
+      const name = $("#image-file-name");
+      if (name) name.textContent = "No image selected";
+      showImageMessage("");
+      return;
+    }
+
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/tiff"
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      fileInput.value = "";
+      showImageMessage(
+        "Unsupported image type. Please choose a JPEG, PNG, WebP or TIFF image.",
+        "error"
+      );
+      return;
+    }
+
+    const maxSize = 10 * 1024 * 1024;
+
+    if (file.size > maxSize) {
+      fileInput.value = "";
+      showImageMessage(
+        "The image is too large. Please select an image smaller than 10 MB.",
+        "error"
+      );
+      return;
+    }
+
+    state.selectedImage = file;
+
+    const name = $("#image-file-name");
+
+    if (name) {
+      name.textContent = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+    }
+
+    showImageMessage(
+      "Image selected. Confirm that you have permission to analyse this image.",
+      "success"
+    );
+  });
+
+  form.addEventListener("submit", submitImageAnalysis);
+}
+
+async function submitImageAnalysis(event) {
+  event.preventDefault();
+
+  const fileInput = $("#image-file");
+  const consent = $("#image-consent");
+  const button = $("#image-submit-button");
+  const resultsSection = $("#image-results-section");
+  const resultsList = $("#image-results-list");
+
+  const file = state.selectedImage;
+
+  if (!file) {
+    showImageMessage("Please select an image first.", "error");
+    return;
+  }
+
+  if (!consent || !consent.checked) {
+    showImageMessage(
+      "Please confirm that you have permission to analyse this image.",
+      "error"
+    );
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("consent_confirmed", "true");
+
+  button.disabled = true;
+  button.textContent = "Analysing image...";
+  showImageMessage("Submitting your image for analysis. Please wait.");
+
+  if (resultsSection) resultsSection.hidden = true;
+  if (resultsList) resultsList.replaceChildren();
+
+  try {
+    /*
+      This endpoint must be implemented in app/main.py
+      before image analysis can work.
+    */
+    const data = await api("/api/images/analyze", {
+      method: "POST",
+      body: formData
+    });
+
+    renderImageResults(data);
+
+    showImageMessage(
+      "Image analysis completed.",
+      "success"
+    );
+
+  } catch (error) {
+    if (error.message.includes("404")) {
+      showImageMessage(
+        "The image-analysis backend is not installed yet. The frontend is ready; the next step is to add the backend endpoint.",
+        "notice"
+      );
+    } else {
+      showImageMessage(error.message, "error");
+    }
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Analyse image";
+  }
+}
+
+function renderImageResults(data) {
+  const section = $("#image-results-section");
+  const container = $("#image-results-list");
+
+  if (!section || !container) return;
+
+  container.replaceChildren();
+
+  const addResult = (heading, value) => {
+    if (
+      value === undefined ||
+      value === null ||
+      value === ""
+    ) {
+      return;
+    }
+
+    const card = makeElement("article", "record-card");
+    card.appendChild(makeElement("h3", "", heading));
+
+    if (Array.isArray(value)) {
+      if (!value.length) {
+        card.appendChild(makeElement("p", "muted", "No information found."));
+      } else {
+        const list = makeElement("ul", "");
+
+        value.forEach(item => {
+          list.appendChild(
+            makeElement("li", "", typeof item === "object"
+              ? JSON.stringify(item)
+              : item)
+          );
+        });
+
+        card.appendChild(list);
+      }
+    } else if (typeof value === "object") {
+      const list = makeElement("ul", "");
+
+      Object.entries(value).forEach(([key, item]) => {
+        list.appendChild(
+          makeElement("li", "", `${key}: ${String(item)}`)
+        );
+      });
+
+      card.appendChild(list);
+    } else {
+      card.appendChild(makeElement("p", "", value));
+    }
+
+    container.appendChild(card);
+  };
+
+  addResult("Image information", data.image_properties);
+  addResult("EXIF metadata", data.exif);
+  addResult("Text detected (OCR)", data.ocr_text);
+  addResult("Objects and scenes", data.objects);
+  addResult("Image quality", data.image_quality);
+
+  addResult(
+    "Privacy and safety",
+    data.privacy_notice ||
+      "This tool does not identify people or match faces to identities."
+  );
+
+  if (!container.children.length) {
+    renderEmpty(container, "The analysis returned no displayable information.");
+  }
+
+  section.hidden = false;
+}
+
 async function loadHistory() {
   const container = $("#history-list");
 
@@ -506,6 +727,8 @@ function initialise() {
 
   $("#search-form").addEventListener("submit", submitResearch);
   $("#clear-history").addEventListener("click", clearHistory);
+
+  initialiseImageIntelligence();
 
   loadHealth();
   loadDashboard();
