@@ -28,6 +28,7 @@ from PIL import Image, ImageFilter, ImageStat
 from app.providers.base import SearchProvider
 from app.providers.brave import BraveSearchProvider
 from app.providers.google_cse import GoogleCSEProvider
+from app.providers.tavily import TavilySearchProvider
 
 
 load_dotenv()
@@ -213,7 +214,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Persona Finder AI",
-    version="0.4.0",
+    version="0.5.0",
     description=(
         "Consent-based professional research "
         "and privacy-safe image analysis."
@@ -254,10 +255,15 @@ def health() -> dict:
             else "local_sqlite"
         ),
         "providers": {
-            "brave": bool(os.getenv("BRAVE_SEARCH_API_KEY")),
+            "tavily": bool(
+                os.getenv("TAVILY_API_KEY", "").strip()
+            ),
+            "brave": bool(
+                os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
+            ),
             "google_cse": bool(
-                os.getenv("GOOGLE_CSE_API_KEY")
-                and os.getenv("GOOGLE_CSE_ID")
+                os.getenv("GOOGLE_CSE_API_KEY", "").strip()
+                and os.getenv("GOOGLE_CSE_ID", "").strip()
             )
         },
         "image_analysis": True
@@ -267,11 +273,18 @@ def health() -> dict:
 def build_providers() -> list[SearchProvider]:
     providers: list[SearchProvider] = []
 
+    tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+
     brave_key = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
 
     google_key = os.getenv("GOOGLE_CSE_API_KEY", "").strip()
     google_id = os.getenv("GOOGLE_CSE_ID", "").strip()
 
+    # Tavily is the primary configured provider.
+    if tavily_key:
+        providers.append(TavilySearchProvider(tavily_key))
+
+    # Optional fallback providers.
     if brave_key:
         providers.append(BraveSearchProvider(brave_key))
 
