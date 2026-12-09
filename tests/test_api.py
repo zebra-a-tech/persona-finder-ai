@@ -18,6 +18,7 @@ def make_png():
 
 
 def test_health_reports_provider_configuration(monkeypatch):
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_CSE_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_CSE_ID", raising=False)
@@ -26,10 +27,25 @@ def test_health_reports_provider_configuration(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["providers"] == {
+        "tavily": False,
         "brave": False,
         "google_cse": False
     }
     assert response.json()["image_analysis"] is True
+
+
+def test_health_reports_tavily_configuration(monkeypatch):
+    monkeypatch.setenv("TAVILY_API_KEY", "test-tavily-key")
+    monkeypatch.delenv("BRAVE_SEARCH_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_CSE_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_CSE_ID", raising=False)
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["providers"]["tavily"] is True
+    assert response.json()["providers"]["brave"] is False
+    assert response.json()["providers"]["google_cse"] is False
 
 
 def test_search_requires_authorization_confirmation():
