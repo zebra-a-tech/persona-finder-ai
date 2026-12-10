@@ -1,4 +1,4 @@
-```python
+
 from __future__ import annotations
 
 import asyncio
@@ -951,4 +951,4 @@ def clear_history() -> dict:
         cursor = conn.execute("DELETE FROM searches")
 
     return {"deleted": cursor.rowcount}
-```
+
