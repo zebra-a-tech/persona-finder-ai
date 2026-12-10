@@ -105,6 +105,8 @@ function navigate(page) {
 }
 
 function renderEmpty(container, message) {
+  if (!container) return;
+
   container.replaceChildren(
     makeElement("p", "muted", message)
   );
@@ -122,20 +124,14 @@ function renderRecord(item, options = {}) {
   );
 
   card.appendChild(
-    makeElement(
-      "p",
-      "",
-      item.purpose || "Professional research"
-    )
+    makeElement("p", "", item.purpose || "Professional research")
   );
 
   const date = item.created_at
     ? new Date(item.created_at).toLocaleString()
     : "Date unavailable";
 
-  card.appendChild(
-    makeElement("small", "muted", date)
-  );
+  card.appendChild(makeElement("small", "muted", date));
 
   const actions = makeElement("div", "record-meta");
 
@@ -207,13 +203,8 @@ async function loadEvidence(searchId, container) {
     data.items.forEach(item => {
       const card = makeElement("article", "record-card");
 
-      card.appendChild(
-        makeElement("h3", "", item.title)
-      );
-
-      card.appendChild(
-        makeElement("p", "", `Source: ${item.source}`)
-      );
+      card.appendChild(makeElement("h3", "", item.title));
+      card.appendChild(makeElement("p", "", `Source: ${item.source}`));
 
       card.appendChild(
         makeElement(
@@ -224,7 +215,6 @@ async function loadEvidence(searchId, container) {
       );
 
       const link = makeElement("a", "", "Open original source ↗");
-
       link.href = item.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
@@ -244,16 +234,18 @@ function renderSearchResults(data) {
   const section = $("#results-section");
   const container = $("#results-list");
 
+  if (!section || !container) return;
+
   section.hidden = false;
   container.replaceChildren();
 
-  const summary = makeElement(
-    "p",
-    "muted",
-    `${data.results.length} results found. These are public-source leads, not verified identities.`
+  container.appendChild(
+    makeElement(
+      "p",
+      "muted",
+      `${data.results.length} results found. These are public-source leads, not verified identities.`
+    )
   );
-
-  container.appendChild(summary);
 
   if (!data.results.length) {
     container.appendChild(
@@ -270,13 +262,8 @@ function renderSearchResults(data) {
   data.results.forEach(item => {
     const card = makeElement("article", "record-card");
 
-    card.appendChild(
-      makeElement("h3", "", item.title)
-    );
-
-    card.appendChild(
-      makeElement("p", "", item.source)
-    );
+    card.appendChild(makeElement("h3", "", item.title));
+    card.appendChild(makeElement("p", "", item.source));
 
     card.appendChild(
       makeElement(
@@ -287,19 +274,10 @@ function renderSearchResults(data) {
     );
 
     card.appendChild(
-      makeElement(
-        "p",
-        "muted",
-        item.confidence_label
-      )
+      makeElement("p", "muted", item.confidence_label)
     );
 
-    const link = makeElement(
-      "a",
-      "",
-      "Visit original source ↗"
-    );
-
+    const link = makeElement("a", "", "Visit original source ↗");
     link.href = item.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -309,13 +287,13 @@ function renderSearchResults(data) {
   });
 
   if (data.provider_errors?.length) {
-    const errors = makeElement(
-      "p",
-      "notice",
-      `Some providers reported errors: ${data.provider_errors.join("; ")}`
+    container.appendChild(
+      makeElement(
+        "p",
+        "notice",
+        `Some providers reported errors: ${data.provider_errors.join("; ")}`
+      )
     );
-
-    container.appendChild(errors);
   }
 }
 
@@ -477,10 +455,6 @@ async function submitImageAnalysis(event) {
   if (resultsList) resultsList.replaceChildren();
 
   try {
-    /*
-      This endpoint must be implemented in app/main.py
-      before image analysis can work.
-    */
     const data = await api("/api/images/analyze", {
       method: "POST",
       body: formData
@@ -488,10 +462,7 @@ async function submitImageAnalysis(event) {
 
     renderImageResults(data);
 
-    showImageMessage(
-      "Image analysis completed.",
-      "success"
-    );
+    showImageMessage("Image analysis completed.", "success");
 
   } catch (error) {
     if (error.message.includes("404")) {
@@ -518,11 +489,7 @@ function renderImageResults(data) {
   container.replaceChildren();
 
   const addResult = (heading, value) => {
-    if (
-      value === undefined ||
-      value === null ||
-      value === ""
-    ) {
+    if (value === undefined || value === null || value === "") {
       return;
     }
 
@@ -531,15 +498,19 @@ function renderImageResults(data) {
 
     if (Array.isArray(value)) {
       if (!value.length) {
-        card.appendChild(makeElement("p", "muted", "No information found."));
+        card.appendChild(
+          makeElement("p", "muted", "No information found.")
+        );
       } else {
         const list = makeElement("ul", "");
 
         value.forEach(item => {
           list.appendChild(
-            makeElement("li", "", typeof item === "object"
-              ? JSON.stringify(item)
-              : item)
+            makeElement(
+              "li",
+              "",
+              typeof item === "object" ? JSON.stringify(item) : item
+            )
           );
         });
 
@@ -613,7 +584,10 @@ async function loadDashboard() {
   try {
     const data = await api("/api/history");
 
-    $("#total-records").textContent = data.items.length;
+    const total = $("#total-records");
+    if (total) total.textContent = data.items.length;
+
+    if (!container) return;
 
     container.replaceChildren();
 
@@ -631,37 +605,79 @@ async function loadDashboard() {
   }
 }
 
+/* LIVE PROVIDER STATUS */
+
 async function loadHealth() {
+  const providerElements = {
+    tavily: $("#tavily-status"),
+    brave: $("#brave-status"),
+    google_cse: $("#google-status")
+  };
+
   try {
     const data = await api("/api/health");
 
     state.health = data;
 
-    const brave = Boolean(data.providers?.brave);
-    const google = Boolean(data.providers?.google_cse);
+    const providers = data.providers || {};
 
-    const providerCount = Number(brave) + Number(google);
+    const tavily = Boolean(providers.tavily);
+    const brave = Boolean(providers.brave);
+    const google = Boolean(providers.google_cse);
 
-    $("#system-status").textContent = "Connected";
-    $("#health-value").textContent = "Online";
-    $("#provider-count").textContent = providerCount;
+    const providerCount = Number(tavily) +
+      Number(brave) +
+      Number(google);
 
-    $("#settings-health").textContent =
-      "Backend connection successful.";
+    const systemStatus = $("#system-status");
+    const healthValue = $("#health-value");
+    const providerCountElement = $("#provider-count");
+    const settingsHealth = $("#settings-health");
 
-    $("#brave-status").textContent =
-      brave ? "Configured" : "Not configured";
+    if (systemStatus) systemStatus.textContent = "Connected";
+    if (healthValue) healthValue.textContent = "Online";
 
-    $("#google-status").textContent =
-      google ? "Configured" : "Not configured";
+    if (providerCountElement) {
+      providerCountElement.textContent = providerCount;
+    }
+
+    if (settingsHealth) {
+      settingsHealth.textContent = "Backend connection successful.";
+    }
+
+    if (providerElements.tavily) {
+      providerElements.tavily.textContent =
+        tavily ? "Configured" : "Not configured";
+    }
+
+    if (providerElements.brave) {
+      providerElements.brave.textContent =
+        brave ? "Configured" : "Not configured";
+    }
+
+    if (providerElements.google_cse) {
+      providerElements.google_cse.textContent =
+        google ? "Configured" : "Not configured";
+    }
 
   } catch (error) {
-    $("#system-status").textContent = "Connection unavailable";
-    $("#health-value").textContent = "Offline";
-    $("#provider-count").textContent = "0";
-    $("#settings-health").textContent = error.message;
-    $("#brave-status").textContent = "Unavailable";
-    $("#google-status").textContent = "Unavailable";
+    const systemStatus = $("#system-status");
+    const healthValue = $("#health-value");
+    const providerCountElement = $("#provider-count");
+    const settingsHealth = $("#settings-health");
+
+    if (systemStatus) systemStatus.textContent = "Connection unavailable";
+    if (healthValue) healthValue.textContent = "Offline";
+
+    if (providerCountElement) {
+      providerCountElement.textContent = "0";
+    }
+
+    if (settingsHealth) settingsHealth.textContent = error.message;
+
+    Object.values(providerElements).forEach(element => {
+      if (element) element.textContent = "Unavailable";
+    });
   }
 }
 
@@ -692,15 +708,19 @@ function initialiseTheme() {
     document.body.classList.add("light-theme");
   }
 
-  $("#theme-toggle").addEventListener("click", () => {
-    document.body.classList.toggle("light-theme");
+  const toggle = $("#theme-toggle");
 
-    const theme = document.body.classList.contains("light-theme")
-      ? "light"
-      : "dark";
+  if (toggle) {
+    toggle.addEventListener("click", () => {
+      document.body.classList.toggle("light-theme");
 
-    localStorage.setItem("persona-theme", theme);
-  });
+      const theme = document.body.classList.contains("light-theme")
+        ? "light"
+        : "dark";
+
+      localStorage.setItem("persona-theme", theme);
+    });
+  }
 }
 
 function initialiseNavigation() {
@@ -716,17 +736,21 @@ function initialiseNavigation() {
     });
   });
 
-  $("#menu-toggle").addEventListener("click", () => {
-    $("#sidebar").classList.toggle("open");
-  });
+  const menuToggle = $("#menu-toggle");
+
+  if (menuToggle) {
+    menuToggle.addEventListener("click", () => {
+      $("#sidebar")?.classList.toggle("open");
+    });
+  }
 }
 
 function initialise() {
   initialiseTheme();
   initialiseNavigation();
 
-  $("#search-form").addEventListener("submit", submitResearch);
-  $("#clear-history").addEventListener("click", clearHistory);
+  $("#search-form")?.addEventListener("submit", submitResearch);
+  $("#clear-history")?.addEventListener("click", clearHistory);
 
   initialiseImageIntelligence();
 
