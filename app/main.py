@@ -1,4 +1,4 @@
-
+```python
 from __future__ import annotations
 
 import asyncio
@@ -66,10 +66,7 @@ class Database:
         return statement
 
     def execute(self, statement: str, parameters=()):
-        return self.connection.execute(
-            self._sql(statement),
-            parameters
-        )
+        return self.connection.execute(self._sql(statement), parameters)
 
     def executemany(self, statement: str, parameters):
         statement = self._sql(statement)
@@ -214,10 +211,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Persona Finder AI",
-    version="0.5.0",
+    version="0.6.0",
     description=(
-        "Consent-based professional research "
-        "and privacy-safe image analysis."
+        "Consent-based professional research, public professional "
+        "profile discovery and privacy-safe image analysis."
     ),
     lifespan=lifespan
 )
@@ -236,7 +233,7 @@ class SearchRequest(BaseModel):
             "organization",
             "publications"
         ],
-        max_length=3
+        max_length=4
     )
 
 
@@ -249,6 +246,7 @@ def home() -> FileResponse:
 def health() -> dict:
     return {
         "status": "ok",
+        "version": app.version,
         "database": (
             "supabase_postgresql"
             if DATABASE_URL
@@ -266,6 +264,13 @@ def health() -> dict:
                 and os.getenv("GOOGLE_CSE_ID", "").strip()
             )
         },
+        "social_platform_search": True,
+        "social_platforms": [
+            "facebook",
+            "instagram",
+            "tiktok",
+            "x"
+        ],
         "image_analysis": True
     }
 
@@ -274,17 +279,14 @@ def build_providers() -> list[SearchProvider]:
     providers: list[SearchProvider] = []
 
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
-
     brave_key = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
 
     google_key = os.getenv("GOOGLE_CSE_API_KEY", "").strip()
     google_id = os.getenv("GOOGLE_CSE_ID", "").strip()
 
-    # Tavily is the primary configured provider.
     if tavily_key:
         providers.append(TavilySearchProvider(tavily_key))
 
-    # Optional fallback providers.
     if brave_key:
         providers.append(BraveSearchProvider(brave_key))
 
@@ -307,9 +309,6 @@ def clean_text(value: str) -> str:
 
 
 def allow_request(request: Request) -> None:
-    # Per-process throttle. Production multi-worker deployments
-    # require shared rate limiting.
-
     client = request.client.host if request.client else "unknown"
 
     key = hashlib.sha256(client.encode()).hexdigest()
@@ -335,26 +334,78 @@ def make_queries(
     org: str,
     categories: list[str]
 ) -> list[tuple[str, str]]:
+    """
+    Build ordinary professional queries and separate public
+    professional-profile searches for each requested platform.
+    """
+
+    queries: list[tuple[str, str]] = []
 
     templates = {
         "professional": (
-            "professional",
             f'"{name}" "{org}" '
             '(professional OR biography OR leadership OR team)'
         ),
         "organization": (
-            "organization",
             f'"{org}" '
             '(official site OR leadership OR about OR team) "{name}"'
         ),
         "publications": (
-            "publications",
             f'"{name}" "{org}" '
             '(publication OR conference OR article OR news)'
         )
     }
 
-    return [templates[c] for c in categories]
+    for category in categories:
+        if category in templates:
+            queries.append((category, templates[category]))
+
+    if "social_profiles" in categories:
+        social_queries = [
+            (
+                "social_facebook",
+                f'site:facebook.com "{name}" "{org}" '
+                '(professional OR official OR business OR creator)'
+            ),
+            (
+                "social_instagram",
+                f'site:instagram.com "{name}" "{org}" '
+                '(professional OR official OR business OR creator)'
+            ),
+            (
+                "social_tiktok",
+                f'site:tiktok.com "{name}" "{org}" '
+                '(professional OR official OR business OR creator)'
+            ),
+            (
+                "social_x",
+                f'(site:x.com OR site:twitter.com) "{name}" "{org}" '
+                '(professional OR official OR business OR creator)'
+            )
+        ]
+
+        queries.extend(social_queries)
+
+    return queries
+
+
+def platform_for_url(url: str) -> str:
+    host = (urlsplit(url).hostname or "").lower()
+    host = host.removeprefix("www.")
+
+    if host == "facebook.com" or host.endswith(".facebook.com"):
+        return "Facebook"
+
+    if host == "instagram.com" or host.endswith(".instagram.com"):
+        return "Instagram"
+
+    if host == "tiktok.com" or host.endswith(".tiktok.com"):
+        return "TikTok"
+
+    if host in {"x.com", "twitter.com"}:
+        return "X"
+
+    return "Web"
 
 
 def relevance(item: dict, name: str, organization: str) -> int:
@@ -406,23 +457,28 @@ async def search(payload: SearchRequest, request: Request) -> dict:
             detail="Enter a valid professional name."
         )
 
+    allowed_categories = {
+        "professional",
+        "organization",
+        "publications",
+        "social_profiles"
+    }
+
     categories = list(dict.fromkeys(payload.categories))
 
     if not categories or any(
-        category not in {
-            "professional",
-            "organization",
-            "publications"
-        }
+        category not in allowed_categories
         for category in categories
     ):
         raise HTTPException(
             status_code=422,
-            detail=(
-                "Choose supported professional, organization, "
-                "or publications categories."
-            )
+            detail="Choose supported research categories."
         )
+
+    # Social profile searches are automatically included in every
+    # professional name search, even if an older frontend is used.
+    if "social_profiles" not in categories:
+        categories.append("social_profiles")
 
     providers = build_providers()
 
@@ -435,14 +491,12 @@ async def search(payload: SearchRequest, request: Request) -> dict:
             )
         )
 
+    queries = make_queries(name, organization, categories)
+
     work = [
         (provider, category, query)
         for provider in providers
-        for category, query in make_queries(
-            name,
-            organization,
-            categories
-        )
+        for category, query in queries
     ]
 
     outcomes = await asyncio.gather(
@@ -456,36 +510,53 @@ async def search(payload: SearchRequest, request: Request) -> dict:
     for (provider, category, _), outcome in zip(work, outcomes):
         if isinstance(outcome, Exception):
             errors.append(
-                f"{provider.name}: {str(outcome)[:180]}"
+                f"{provider.name} ({category}): {str(outcome)[:180]}"
             )
             continue
 
         for item in outcome:
             url = canonical_url(str(item.get("url", "")))
 
-            if url:
-                raw_results.append({
-                    "title": str(
-                        item.get("title", "Untitled result")
-                    )[:300],
-                    "url": url,
-                    "source": str(
-                        item.get("source", provider.name)
-                    )[:200],
-                    "category": category
-                })
+            if not url:
+                continue
+
+            platform = platform_for_url(url)
+
+            # Keep social results limited to the requested platforms.
+            if category.startswith("social_"):
+                expected_platforms = {
+                    "social_facebook": "Facebook",
+                    "social_instagram": "Instagram",
+                    "social_tiktok": "TikTok",
+                    "social_x": "X"
+                }
+
+                if platform != expected_platforms[category]:
+                    continue
+
+            raw_results.append({
+                "title": str(
+                    item.get("title", "Untitled result")
+                )[:300],
+                "url": url,
+                "source": str(
+                    item.get("source", provider.name)
+                )[:200],
+                "category": category,
+                "platform": platform
+            })
 
     if not raw_results and errors:
         raise HTTPException(
             status_code=502,
             detail=(
-                "All configured search providers failed. "
-                + "; ".join(errors)
+                "All configured search requests failed. "
+                + "; ".join(errors[:8])
             )
         )
 
     # Exact URL de-duplication only.
-    # Never merge candidate identities.
+    # No candidate identities are merged.
 
     unique = {}
 
@@ -498,7 +569,7 @@ async def search(payload: SearchRequest, request: Request) -> dict:
             )
 
             item["confidence_label"] = (
-                "source relevance only — not identity confidence"
+                "Source relevance only — not identity confidence."
             )
 
             unique[item["url"]] = item
@@ -509,7 +580,7 @@ async def search(payload: SearchRequest, request: Request) -> dict:
             -item["relevance_score"],
             item["title"].casefold()
         )
-    )[:50]
+    )[:100]
 
     now = datetime.now(timezone.utc).isoformat()
 
@@ -546,17 +617,35 @@ async def search(payload: SearchRequest, request: Request) -> dict:
             ]
         )
 
+    platform_counts = {
+        platform: sum(
+            1 for item in results
+            if item["platform"] == platform
+        )
+        for platform in [
+            "Facebook",
+            "Instagram",
+            "TikTok",
+            "X"
+        ]
+    }
+
     return {
         "search_id": search_id,
         "retrieved_at": now,
         "providers": [provider.name for provider in providers],
+        "searched_categories": categories,
+        "social_platforms": platform_counts,
         "results": results,
         "provider_errors": errors,
         "notice": (
-            "Public-source leads only; not verified facts or identity "
-            "matches. Similar names remain separate. Verify claims at "
-            "the original source. Personal contact discovery and face "
-            "matching are not performed."
+            "Results are public-source research leads, not verified "
+            "facts or identity matches. A matching name does not prove "
+            "that an account belongs to the searched person. Only "
+            "publicly indexed professional, official and creator "
+            "information is included. Private-account discovery, "
+            "personal contact harvesting and face matching are not "
+            "performed."
         )
     }
 
@@ -617,15 +706,11 @@ def extract_safe_exif(image: Image.Image) -> dict:
     except Exception:
         return {}
 
-    # GPS coordinates, device serial numbers, owner names,
-    # and other unapproved EXIF fields are intentionally excluded.
-
     return metadata
 
 
 def assess_image_quality(image: Image.Image) -> dict:
     grayscale = image.convert("L")
-
     statistics = ImageStat.Stat(grayscale)
 
     brightness = round(statistics.mean[0], 1)
@@ -714,7 +799,9 @@ async def analyze_image(
                 if image_format not in SUPPORTED_IMAGE_FORMATS:
                     raise HTTPException(
                         status_code=415,
-                        detail="Supported formats are JPEG, PNG, WebP and TIFF."
+                        detail=(
+                            "Supported formats are JPEG, PNG, WebP and TIFF."
+                        )
                     )
 
                 check_image.verify()
@@ -778,11 +865,11 @@ async def analyze_image(
         "image_properties": properties,
         "exif": exif,
         "ocr_text": (
-            "Not enabled yet. Text recognition will be added separately."
+            "OCR is processed separately in the browser."
         ),
         "objects": (
-            "Not enabled yet. Object and scene recognition "
-            "will be added separately."
+            "Object and scene analysis is processed separately "
+            "in the browser."
         ),
         "image_quality": quality,
         "privacy_notice": (
@@ -864,3 +951,4 @@ def clear_history() -> dict:
         cursor = conn.execute("DELETE FROM searches")
 
     return {"deleted": cursor.rowcount}
+```
